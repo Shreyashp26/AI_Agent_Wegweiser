@@ -101,8 +101,8 @@ Returns current time for any timezone. Useful for Berlin, home country compariso
 
 ```bash
 # 1. Clone the repo
-git clone https://github.com/Shrey26/wegweiser-germany-agent
-cd wegweiser-germany-agent
+git clone https://github.com/Shreyashp26/AI_Agent_Wegweiser
+cd AI_Agent_Wegweiser
 
 # 2. Install dependencies
 pip install smolagents gradio pytz requests ddgs
@@ -116,23 +116,39 @@ python app.py
 
 Then open `http://localhost:7860` in your browser.
 
+### Run the tests
+
+```bash
+pip install requests pytest
+python -m pytest -q
+```
+
+The tests cover the safety filter (whole-word matching, so "skilled worker visa" is not blocked) and the LLM helper (timeout, retries, error messages). They need no Hugging Face token.
+
+### Known limitations
+
+- Answers come from a language model, not from a verified database. For visas, tax and insurance, always confirm on an official source (make-it-in-germany.com, bamf.de, your local Ausländerbehörde).
+- The keyword safety filter is simple on purpose. It is not a full content-moderation system.
+
 ---
 
 ## 📁 Project Structure
 
 ```
-wegweiser-germany-agent/
+AI_Agent_Wegweiser/
 │
-├── app.py              ← Agent + all tools
-├── Gradio_UI.py        ← Custom dark UI
-├── prompts.yaml        ← Agent prompt templates
-├── requirements.txt    ← Dependencies
+├── app.py                ← Agent + tools
+├── wegweiser_core.py     ← Safety filter + LLM helper (tested)
+├── Gradio_UI.py          ← Custom dark UI
+├── prompts.yaml          ← Agent prompt templates
+├── requirements.txt      ← Dependencies
+├── requirements-dev.txt  ← Test dependency (pytest)
 │
+├── tests/                ← pytest tests (run in GitHub Actions)
 ├── tools/
-│   └── final_answer.py ← FinalAnswer tool
+│   └── final_answer.py   ← FinalAnswer tool
 │
-└── assets/
-    └── screenshot.png  ← UI screenshot (add yours here)
+└── assets/               ← UI screenshots
 ```
 
 ---

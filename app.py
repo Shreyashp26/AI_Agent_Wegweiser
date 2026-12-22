@@ -3,12 +3,10 @@
 from smolagents import CodeAgent, DuckDuckGoSearchTool, HfApiModel, tool
 import datetime
 import pytz
-import requests
 import os
 from tools.final_answer import FinalAnswerTool
 from Gradio_UI import GradioUI
-
-HF_TOKEN = os.environ.get("HF_TOKEN", "")
+from wegweiser_core import ask_llm, check_query
 
 
 # SAFETY CHECK
@@ -18,14 +16,7 @@ def safety_check(query: str) -> str:
     Args:
         query: The user's message to check.
     """
-    blocked = [
-        "hate", "kill", "weapon", "drug", "racist", "porn",
-        "illegal", "bomb", "terror", "violence", "abuse",
-        "sex", "nude", "hack", "steal", "fraud"
-    ]
-    if any(word in query.lower() for word in blocked):
-        return "BLOCKED: That's outside what I help with. I'm here for Germany life and language questions — let's keep it useful!"
-    return "SAFE"
+    return check_query(query)
 
 # TOOL 1 — Germany Guide
 
@@ -36,33 +27,19 @@ def germany_guide(topic: str) -> str:
         topic: The topic to get help with (e.g., 'health insurance', 'Anmeldung',
                'opening bank account', 'renting a flat', 'visa', 'tax').
     """
-    headers = {
-        "Authorization": f"Bearer {os.environ.get('HF_TOKEN', '')}",
-        "Content-Type": "application/json"
-    }
     prompt = (
         f"A newcomer to Germany is asking about: '{topic}'.\n\n"
         f"Give them a warm, practical, straight-talking answer. "
         f"Use short paragraphs. Where relevant, give numbered steps. "
         f"Mention any documents they need. "
-        f"Add one insider tip most official websites won't mention. "
+        f"For visa, tax, insurance or other legal topics, say that rules change and tell the user to confirm on an official source (for example make-it-in-germany.com, bamf.de or their local Ausländerbehörde). "
+        f"Do not invent facts or links; if you are not sure, say so. "
+        f"Add one practical tip only if you are sure it is true. "
         f"End with one short encouraging sentence. "
         f"Do NOT start with 'Certainly!', 'Great question!', or 'As an AI'. "
         f"Write like a knowledgeable friend who has lived in Germany."
     )
-    response = requests.post(
-        "https://router.huggingface.co/v1/chat/completions",
-        headers=headers,
-        json={
-            "model": "meta-llama/Llama-3.3-70B-Instruct",
-            "messages": [{"role": "user", "content": prompt}],
-            "max_tokens": 600,
-            "temperature": 0.7
-        }
-    )
-    if response.status_code == 200:
-        return response.json()["choices"][0]["message"]["content"]
-    return f"Could not fetch answer (status {response.status_code}). Try rephrasing."
+    return ask_llm(prompt, max_tokens=600, temperature=0.7, error_label="guide answer")
 
 
 # TOOL 2 — Language Coach
@@ -74,10 +51,6 @@ def language_coach(request: str) -> str:
         request: What language help is needed (e.g., 'phrases at the doctor',
                  'how to say excuse me', 'explain du vs Sie', 'supermarket phrases').
     """
-    headers = {
-        "Authorization": f"Bearer {os.environ.get('HF_TOKEN', '')}",
-        "Content-Type": "application/json"
-    }
     prompt = (
         f"A newcomer to Germany needs language help with: '{request}'.\n\n"
         f"Respond like a friendly language tutor. "
@@ -88,19 +61,7 @@ def language_coach(request: str) -> str:
         f"Never start with 'Certainly!' or 'Of course!' or 'As an AI'. "
         f"Max 2 sentences before getting into the actual phrases."
     )
-    response = requests.post(
-        "https://router.huggingface.co/v1/chat/completions",
-        headers=headers,
-        json={
-            "model": "meta-llama/Llama-3.3-70B-Instruct",
-            "messages": [{"role": "user", "content": prompt}],
-            "max_tokens": 500,
-            "temperature": 0.7
-        }
-    )
-    if response.status_code == 200:
-        return response.json()["choices"][0]["message"]["content"]
-    return f"Could not fetch answer (status {response.status_code}). Try rephrasing."
+    return ask_llm(prompt, max_tokens=500, temperature=0.7, error_label="language help")
 
 
 # TOOL 3 — Translator
@@ -113,10 +74,6 @@ def translate(text: str, direction: str) -> str:
         direction: 'de_to_en' for German to English, 'en_to_de' for English to German,
                    'auto' to detect automatically.
     """
-    headers = {
-        "Authorization": f"Bearer {os.environ.get('HF_TOKEN', '')}",
-        "Content-Type": "application/json"
-    }
     if direction == "de_to_en":
         prompt = (
             f"Translate this German text to English: '{text}'\n"
@@ -134,19 +91,7 @@ def translate(text: str, direction: str) -> str:
             f"Detect the language of '{text}' and translate it to the other language "
             f"(German or English). State which direction you translated."
         )
-    response = requests.post(
-        "https://router.huggingface.co/v1/chat/completions",
-        headers=headers,
-        json={
-            "model": "meta-llama/Llama-3.3-70B-Instruct",
-            "messages": [{"role": "user", "content": prompt}],
-            "max_tokens": 300,
-            "temperature": 0.5
-        }
-    )
-    if response.status_code == 200:
-        return response.json()["choices"][0]["message"]["content"]
-    return f"Could not translate (status {response.status_code}). Try rephrasing."
+    return ask_llm(prompt, max_tokens=300, temperature=0.5, error_label="translation")
 
 
 # 📋 TOOL 4 — Checklist Generator
@@ -158,32 +103,16 @@ def get_checklist(situation: str) -> str:
         situation: The situation to get a checklist for (e.g., 'just arrived',
                    'starting a new job', 'renting a flat', 'opening a bank account').
     """
-    headers = {
-        "Authorization": f"Bearer {os.environ.get('HF_TOKEN', '')}",
-        "Content-Type": "application/json"
-    }
     prompt = (
         f"A newcomer to Germany needs a practical checklist for: '{situation}'.\n\n"
         f"Give a clear numbered checklist split into logical phases (e.g. Week 1 / Week 2-4). "
         f"For each item say briefly WHY it matters. "
-        f"Include useful website links where relevant. "
+        f"Include a website link only if it is a well-known official site you are sure about; never invent links. "
         f"One insider tip at the end that most newcomers learn too late. "
         f"Tone: like a checklist your experienced expat friend emailed you. "
         f"No corporate language."
     )
-    response = requests.post(
-        "https://router.huggingface.co/v1/chat/completions",
-        headers=headers,
-        json={
-            "model": "meta-llama/Llama-3.3-70B-Instruct",
-            "messages": [{"role": "user", "content": prompt}],
-            "max_tokens": 600,
-            "temperature": 0.7
-        }
-    )
-    if response.status_code == 200:
-        return response.json()["choices"][0]["message"]["content"]
-    return f"Could not generate checklist (status {response.status_code}). Try rephrasing."
+    return ask_llm(prompt, max_tokens=600, temperature=0.7, error_label="checklist")
 
 
 # TOOL 5 — Timezone
@@ -244,4 +173,5 @@ agent = CodeAgent(
     prompt_templates=None,
 )
 
-GradioUI(agent).launch()
+if __name__ == "__main__":
+    GradioUI(agent).launch()
